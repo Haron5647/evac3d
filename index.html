@@ -54,8 +54,6 @@ input[type=range]{flex:1 1 160px;accent-color:var(--green);height:44px}
 <span class="stat">Время <b id="t">0 с</b></span>
 <span class="stat">Вышло <b id="out">0</b> из <b id="n">200</b></span>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -75,7 +73,31 @@ async function getData() {
 
 function b64(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
 
-getData().then(D => {
+// библиотеку берём с первого доступного CDN: какой-то из них может быть закрыт в сети
+function loadScript(urls) {
+  return urls.reduce((p, u) => p.catch(() => new Promise((ok, fail) => {
+    const el = document.createElement('script'); el.src = u; el.onload = ok; el.onerror = fail;
+    document.head.appendChild(el);
+  })), Promise.reject());
+}
+const lib = loadScript([
+  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+  'https://unpkg.com/three@0.128.0/build/three.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+]).then(() => loadScript([
+  'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js',
+  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+]));
+
+function fail(e) {
+  let box = $('load');
+  if (!box) { box = document.createElement('div'); box.id = 'load'; document.querySelector('.legend').after(box); }
+  box.textContent = 'Не удалось показать 3D: ' + (e && e.message ? e.message : e || 'библиотека не загрузилась');
+  box.style.color = '#d9534f';
+}
+
+Promise.all([getData(), lib]).then(([D]) => {
+  if (!window.WebGLRenderingContext) throw new Error('браузер не поддерживает WebGL');
   $('load').remove();
   const W = D.W, H = D.H, N = D.n;
   const bits = b64(D.walls);
@@ -179,7 +201,7 @@ getData().then(D => {
   const speeds = [1, 2, 4];
   $('speed').onclick = () => { speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length]; $('speed').textContent = '×' + speed; };
   $('seek').oninput = e => { t = +e.target.value; };
-}).catch(err => { $('load').textContent = 'Не удалось загрузить прогон: ' + err.message; });
+}).catch(fail);
 }
 </script>
 </body>
