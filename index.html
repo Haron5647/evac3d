@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эвакуация этажа в 3D</title>
+<meta name="claude:search" content="Трёхмерный вид одного этажа учебного корпуса во время эвакуации: люди точками идут к выходам, фиолетовые информаторы и бирюзовые проводники помогают найти открытую лестницу. Этаж можно вращать пальцем, ставить на паузу и перематывать. Похоже на анимацию симулятора толпы.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f2ea,#15130f);--ink:light-dark(#2e2924,#f1ebe2);--mut:light-dark(#6f655b,#b5ab9f);--card:light-dark(#fffdf9,#221f1a);--line:light-dark(#e6dccd,#3a342c);--green:#2e9b6a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{padding:14px 18px 6px}
+h1{margin:0;font-size:clamp(22px,5vw,34px);line-height:1.05;font-weight:800}
+header p{margin:6px 0 0;color:var(--mut);font-size:14px;max-width:70ch}
+#stage{position:relative;flex:1}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:15px}
+.legend{position:absolute;left:12px;top:10px;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;background:color-mix(in srgb,var(--card) 85%,transparent);padding:6px 10px;border-radius:12px;border:1px solid var(--line)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px 14px;border-top:1px solid var(--line);background:var(--card)}
+button{font:600 15px Manrope,sans-serif;min-width:44px;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:var(--green);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid #17a7a3;outline-offset:2px}
+input[type=range]{flex:1 1 160px;accent-color:var(--green);height:44px}
+.stat{font-size:14px;color:var(--mut);white-space:nowrap}
+.stat b{color:var(--ink);font-size:17px}
+</style>
+</head>
+<body>
+<header>
+<h1>Эвакуация 6-го этажа в 3D</h1>
+<p>Выход B закрыт. 200 человек ищут лестницу A, информаторы подсказывают, проводники ведут. Это настоящий прогон нашей модели. Вращайте этаж пальцем.</p>
+</header>
+<div id="stage">
+<canvas id="c"></canvas>
+<div class="legend">
+<span><i style="background:#e0a86b"></i>спокоен</span>
+<span><i style="background:#d9534f"></i>паникует</span>
+<span><i style="background:#17a7a3"></i>проводник</span>
+<span><i style="background:#8b5cf6"></i>информатор</span>
+<span><i style="background:#2e9b6a"></i>выход A</span>
+<span><i style="background:#c9463d"></i>B закрыт</span>
+</div>
+<div id="load">Загрузка прогона…</div>
+</div>
+<div class="bar">
+<button id="play">Пауза</button>
+<button id="speed" class="alt">×1</button>
+<input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Время прогона">
+<span class="stat">Время <b id="t">0 с</b></span>
+<span class="stat">Вышло <b id="out">0</b> из <b id="n">200</b></span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+
+async function getData() {
+  const res = await fetch('run.json');
+  const reader = res.body.getReader();
+  const parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $('load').textContent = 'Загрузка прогона… ' + Math.round(got / 1024) + ' КБ';
+  }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+function b64(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+
+getData().then(D => {
+  $('load').remove();
+  const W = D.W, H = D.H, N = D.n;
+  const bits = b64(D.walls);
+  const wall = (r, c) => (bits[(r * W + c) >> 3] >> (7 - ((r * W + c) & 7))) & 1;
+  const frames = D.frames.map(f => new Uint16Array(b64(f).buffer));
+  $('n').textContent = N; $('seek').max = frames.length - 1;
+
+  const canvas = $('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const world = new THREE.Group(); scene.add(world);
+  const cam = new THREE.PerspectiveCamera(35, 1, 1, 2000);
+  const ctl = new THREE.OrbitControls(cam, canvas);
+  ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.45; ctl.target.set(0, 0, 0);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d2c7, 0.9));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(60, 120, 80); scene.add(sun);
+
+  const X = c => c - W / 2 + 0.5, Z = r => r - H / 2 + 0.5;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xfffdf9 }));
+  floor.rotation.x = -Math.PI / 2; world.add(floor);
+
+  // стены: отрезки подряд идущих клеток одной строки
+  const runs = [];
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (wall(r, c)) { let e = c; while (e + 1 < W && wall(r, e + 1)) e++; runs.push([r, c, e]); c = e; }
+  const WH = 3;
+  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0xbcc9c4, transparent: true, opacity: 0.8, roughness: 0.3 }), runs.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  runs.forEach(([r, a, b], i) => { m4.compose(v.set((X(a) + X(b)) / 2, WH / 2, Z(r)), q, s.set(b - a + 1, WH, 1)); wallMesh.setMatrixAt(i, m4); });
+  world.add(wallMesh);
+
+  // выходы
+  for (const [id, cells] of Object.entries(D.exits)) {
+    const closed = D.blocked.includes(id);
+    const mat = new THREE.MeshStandardMaterial({ color: closed ? 0xc9463d : 0x2e9b6a, emissive: closed ? 0x5a1410 : 0x1d7a4f, emissiveIntensity: 0.7 });
+    for (const [r, c] of cells) { const e = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 1), mat); e.position.set(X(c), 0.15, Z(r)); world.add(e); }
+  }
+
+  // люди и информаторы
+  const ppl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.65, 12, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), N);
+  ppl.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.add(ppl);
+  const calm = new THREE.Color(0xe0a86b), hot = new THREE.Color(0xd9534f), guide = new THREE.Color(0x17a7a3), col = new THREE.Color();
+  const MAXI = 8;
+  const inf = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.6, 1.6, 16), new THREE.MeshStandardMaterial({ color: 0x8b5cf6, emissive: 0x3b1c86, emissiveIntensity: 0.5 }), MAXI);
+  world.add(inf);
+
+  function fit() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    const tall = cam.aspect < 1; // на телефоне этаж ставим вдоль экрана
+    world.rotation.y = tall ? Math.PI / 2 : 0;
+    const LW = tall ? H : W, LH = tall ? W : H;
+    const span = Math.max(LW / cam.aspect * 1.1, tall ? LH * 0.9 : LH * 1.6);
+    const d = span / (2 * Math.tan(cam.fov * Math.PI / 360));
+    ctl.target.set(0, 0, 0);
+    cam.position.set(0, d * 0.85, d * 0.5); ctl.update();
+  }
+  const ro = new ResizeObserver(fit); ro.observe(canvas);
+
+  let t = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 1, last = performance.now();
+  const FPS = 12; // кадров записи в секунду при ×1
+  $('play').textContent = playing ? 'Пауза' : 'Пуск';
+
+  function draw() {
+    const i = Math.min(Math.floor(t), frames.length - 1), j = Math.min(i + 1, frames.length - 1), k = t - i;
+    const A = frames[i], B = frames[j];
+    let out = N;
+    for (let a = 0; a < N; a++) {
+      const p = A[2 * a];
+      if (p === 0xFFFF) { m4.makeScale(0, 0, 0); ppl.setMatrixAt(a, m4); continue; }
+      out--;
+      let r = Math.floor(p / W), c = p % W;
+      const p2 = B[2 * a];
+      if (p2 !== 0xFFFF) { r += (Math.floor(p2 / W) - r) * k; c += (p2 % W - c) * k; }
+      m4.makeTranslation(X(c), 0.65, Z(r)); ppl.setMatrixAt(a, m4);
+      if (D.kind[a]) col.copy(guide); else col.copy(calm).lerp(hot, Math.min(1, A[2 * a + 1] / 70));
+      ppl.setColorAt(a, col);
+    }
+    ppl.instanceMatrix.needsUpdate = true; if (ppl.instanceColor) ppl.instanceColor.needsUpdate = true;
+    const I = D.informers[i];
+    for (let a = 0; a < MAXI; a++) {
+      if (a < I.length) m4.makeTranslation(X(I[a][1]), 0.8, Z(I[a][0])); else m4.makeScale(0, 0, 0);
+      inf.setMatrixAt(a, m4);
+    }
+    inf.instanceMatrix.needsUpdate = true;
+    $('t').textContent = Math.round(i * D.dt) + ' с';
+    $('out').textContent = out;
+    $('seek').value = i;
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (playing) { t += dt * FPS * speed; if (t >= frames.length - 1) t = 0; }
+    draw(); ctl.update(); renderer.render(scene, cam);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Пауза' : 'Пуск'; };
+  const speeds = [1, 2, 4];
+  $('speed').onclick = () => { speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length]; $('speed').textContent = '×' + speed; };
+  $('seek').oninput = e => { t = +e.target.value; };
+}).catch(err => { $('load').textContent = 'Не удалось загрузить прогон: ' + err.message; });
+}
+</script>
+</body>
+</html>
