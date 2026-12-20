@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Эвакуация этажа в 3D</title>
 <meta name="claude:search" content="Трёхмерный вид одного этажа учебного корпуса во время эвакуации: люди точками идут к выходам, фиолетовые информаторы и бирюзовые проводники помогают найти открытую лестницу. Этаж можно вращать пальцем, ставить на паузу и перематывать. Похоже на анимацию симулятора толпы.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f7f2ea,#15130f);--ink:light-dark(#2e2924,#f1ebe2);--mut:light-dark(#6f655b,#b5ab9f);--card:light-dark(#fffdf9,#221f1a);--line:light-dark(#e6dccd,#3a342c);--green:#2e9b6a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -57,6 +57,7 @@ input[type=range]{flex:1 1 160px;accent-color:var(--green);height:44px}
 <script>
 {
 const $ = id => document.getElementById(id);
+const PHONE = matchMedia('(pointer: coarse)').matches;
 
 async function getData() {
   const res = await fetch('run.json');
@@ -108,8 +109,8 @@ Promise.all([getData(), lib]).then(([D]) => {
   $('n').textContent = N; $('seek').max = frames.length - 1;
 
   const canvas = $('c');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(PHONE ? 1 : Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
   const world = new THREE.Group(); scene.add(world);
   const cam = new THREE.PerspectiveCamera(35, 1, 1, 2000);
@@ -140,7 +141,7 @@ Promise.all([getData(), lib]).then(([D]) => {
   }
 
   // люди и информаторы
-  const ppl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.65, 12, 8), new THREE.MeshStandardMaterial({ roughness: 0.6 }), N);
+  const ppl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.65, 8, 6), new THREE.MeshLambertMaterial(), N);
   ppl.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world.add(ppl);
   const calm = new THREE.Color(0xe0a86b), hot = new THREE.Color(0xd9534f), guide = new THREE.Color(0x17a7a3), col = new THREE.Color();
   const MAXI = 8;
