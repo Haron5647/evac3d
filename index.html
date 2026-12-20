@@ -117,12 +117,12 @@ Promise.all([getData(), lib]).then(([D]) => {
   const world = new THREE.Group(); scene.add(world);
   const cam = new THREE.PerspectiveCamera(35, 1, 1, 2000);
   const ctl = new THREE.OrbitControls(cam, canvas);
-  ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.45; ctl.target.set(0, 0, 0);
+  ctl.enableDamping = true; ctl.minPolarAngle = 0; ctl.maxPolarAngle = Math.PI; // вертеть во все стороны, в том числе снизу ctl.target.set(0, 0, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d2c7, 0.9));
   const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(60, 120, 80); scene.add(sun);
 
   const X = c => c - W / 2 + 0.5, Z = r => r - H / 2 + 0.5;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xfffdf9 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xfffdf9, side: THREE.DoubleSide }));
   floor.rotation.x = -Math.PI / 2; world.add(floor);
 
   // стены: отрезки подряд идущих клеток одной строки
@@ -130,7 +130,7 @@ Promise.all([getData(), lib]).then(([D]) => {
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (wall(r, c)) { let e = c; while (e + 1 < W && wall(r, e + 1)) e++; runs.push([r, c, e]); c = e; }
   const WH = 3;
   const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0xbcc9c4, transparent: true, opacity: 0.8, roughness: 0.3 }), runs.length);
+    new THREE.MeshStandardMaterial({ color: 0x4f5d58, roughness: 0.6 }), runs.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   runs.forEach(([r, a, b], i) => { m4.compose(v.set((X(a) + X(b)) / 2, WH / 2, Z(r)), q, s.set(b - a + 1, WH, 1)); wallMesh.setMatrixAt(i, m4); });
   world.add(wallMesh);
@@ -164,7 +164,7 @@ Promise.all([getData(), lib]).then(([D]) => {
   const ro = new ResizeObserver(fit); ro.observe(canvas);
 
   let t = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 1, last = performance.now();
-  const FPS = 12; // кадров записи в секунду при ×1
+  const FPS = 4; // кадров записи в секунду при ×1 (кадр = 0,6 с прогона, ×1 ≈ в 2,4 раза быстрее жизни)
   $('play').textContent = playing ? 'Пауза' : 'Пуск';
 
   function draw() {
