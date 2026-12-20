@@ -33,7 +33,6 @@ input[type=range]{flex:1 1 160px;accent-color:var(--green);height:44px}
 <body>
 <header>
 <h1>Эвакуация 6-го этажа в 3D</h1>
-<p>Выход B закрыт. 200 человек ищут лестницу A, информаторы подсказывают, проводники ведут. Это настоящий прогон нашей модели. Вращайте этаж пальцем.</p>
 </header>
 <div id="stage">
 <canvas id="c"></canvas>
@@ -51,8 +50,7 @@ input[type=range]{flex:1 1 160px;accent-color:var(--green);height:44px}
 <button id="play">Пауза</button>
 <button id="speed" class="alt">×1</button>
 <input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Время прогона">
-<span class="stat">Время <b id="t">0 с</b></span>
-<span class="stat">Вышло <b id="out">0</b> из <b id="n">200</b></span>
+<span hidden><b id="t"></b><b id="out"></b><b id="n"></b></span>
 </div>
 <script>
 {
