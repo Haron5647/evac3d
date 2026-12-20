@@ -99,6 +99,7 @@ function fail(e) {
   box.style.color = '#d9534f';
 }
 
+window.addEventListener('error', e => fail('ошибка: ' + e.message));
 Promise.all([getData(), lib]).then(([D]) => {
   if (!window.WebGLRenderingContext) throw new Error('браузер не поддерживает WebGL');
   $('load').remove();
@@ -109,6 +110,7 @@ Promise.all([getData(), lib]).then(([D]) => {
   $('n').textContent = N; $('seek').max = frames.length - 1;
 
   const canvas = $('c');
+  canvas.addEventListener('webglcontextlost', () => fail('видеокарта сбросила 3D (context lost)'));
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(PHONE ? 1 : Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
@@ -195,8 +197,9 @@ Promise.all([getData(), lib]).then(([D]) => {
   function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (playing) { t += dt * FPS * speed; if (t >= frames.length - 1) t = 0; }
-    draw(); ctl.update(); renderer.render(scene, cam);
     requestAnimationFrame(loop);
+    try { draw(); ctl.update(); renderer.render(scene, cam); }
+    catch (e) { if (!loop.err) { loop.err = 1; fail('кадр: ' + (e && e.message || e)); } }
   }
   requestAnimationFrame(loop);
 
