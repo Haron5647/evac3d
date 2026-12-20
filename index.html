@@ -164,7 +164,7 @@ Promise.all([getData(), lib]).then(([D]) => {
   const ro = new ResizeObserver(fit); ro.observe(canvas);
 
   let t = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 1, last = performance.now();
-  const FPS = 4; // кадров записи в секунду при ×1 (кадр = 0,6 с прогона, ×1 ≈ в 2,4 раза быстрее жизни)
+  const FPS = 1; // кадров записи в секунду при ×1 (кадр = 0,6 с прогона, ×1 ≈ 0,6 от жизни)
   $('play').textContent = playing ? 'Пауза' : 'Пуск';
 
   function draw() {
